@@ -108,10 +108,12 @@ def init_sentry(service_name: str = "anime-radar"):
     try:
         sentry_sdk.init(
             dsn=dsn,
-            traces_sample_rate=1.0,
+            traces_sample_rate=0.0,
             environment=os.getenv("ENVIRONMENT", "production"),
             release="anime-radar@1.0.0",
             send_default_pii=False,
+            include_local_variables=False,
+            max_request_body_size="never",
             before_send=sanitize_event,
         )
         sentry_sdk.set_tag("service", service_name)

@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: 📥 Клонирование репозитория
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: 🐍 Установка Python 3.12
         uses: actions/setup-python@v5

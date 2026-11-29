@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -15,6 +16,8 @@ from src.bot import bot, db, dp, setup_bot_commands
 from src.observability import init_sentry, scrub_text
 
 _initialized = False
+_init_lock = asyncio.Lock()
+MAX_WEBHOOK_BODY_SIZE = 1_048_576
 
 # Вычисление детерминированного криптографического токена для верификации запросов от Telegram
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -29,18 +32,21 @@ async def ensure_initialized() -> bool:
     global _initialized
     if _initialized:
         return True
-    try:
-        init_sentry("telegram-bot")
-        await db.init_schema()
-        await setup_bot_commands()
-        _initialized = True
-        return True
-    except Exception as e:
-        print(
-            f"⚠️ Ошибка инициализации сервиса: {scrub_text(str(e))}",
-            file=sys.stderr,
-        )
-        return False
+    async with _init_lock:
+        if _initialized:
+            return True
+        try:
+            init_sentry("telegram-bot")
+            await db.init_schema()
+            await setup_bot_commands()
+            _initialized = True
+            return True
+        except Exception as e:
+            print(
+                f"⚠️ Ошибка инициализации сервиса: {scrub_text(str(e))}",
+                file=sys.stderr,
+            )
+            return False
 
 
 async def send_plain_response(send, status: int, body: str):
@@ -72,33 +78,33 @@ async def app(scope, receive, send):
     # === GET запросы: Health-check и привязка вебхука ===
     if method == "GET":
         if "/set_webhook" in path or "set_webhook" in query_string:
-            # Опциональная защита эндпоинта: если задан WEBHOOK_SETUP_KEY,
-            # установка разрешена только по ссылке ?set_webhook=<ключ>
-            setup_key = os.getenv("WEBHOOK_SETUP_KEY")
-            if setup_key and f"set_webhook={setup_key}" not in query_string:
-                forbidden_body = b"Forbidden: invalid or missing setup key"
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 403,
-                        "headers": [
-                            (b"content-type", b"text/plain; charset=utf-8"),
-                            (b"content-length", str(len(forbidden_body)).encode()),
-                        ],
-                    }
+            setup_key = os.getenv("WEBHOOK_SETUP_KEY", "")
+            headers = dict(scope.get("headers", []))
+            provided_key = headers.get(b"x-webhook-setup-key", b"").decode(
+                "utf-8", errors="ignore"
+            )
+            if len(setup_key) < 32 or not hmac.compare_digest(
+                provided_key, setup_key
+            ):
+                await send_plain_response(
+                    send, 403, "Forbidden: webhook setup is disabled"
                 )
-                await send({"type": "http.response.body", "body": forbidden_body})
                 return
+
+            public_url = os.getenv("PUBLIC_WEBHOOK_URL", "").strip()
+            if not public_url.startswith("https://"):
+                await send_plain_response(
+                    send, 503, "Webhook setup is not configured"
+                )
+                return
+            webhook_url = public_url.rstrip("/") + "/"
+
             try:
                 if not await ensure_initialized():
                     await send_plain_response(
                         send, 503, "Service initialization temporarily unavailable"
                     )
                     return
-                headers = dict(scope.get("headers", []))
-                host = headers.get(b"host", b"").decode("utf-8")
-                proto = headers.get(b"x-forwarded-proto", b"https").decode("utf-8")
-                webhook_url = f"{proto}://{host}/"
 
                 await bot.set_webhook(
                     url=webhook_url,
@@ -143,15 +149,10 @@ async def app(scope, receive, send):
                 )
             return
 
-        # Главная страница (проверка статуса)
-        if not await ensure_initialized():
-            await send_plain_response(
-                send, 503, "Service initialization temporarily unavailable"
-            )
-            return
+        # Главная страница (дешёвая проверка доступности без обращений к внешним сервисам)
         body = (
-            b"OK - Anime Radar Bot is active on Vercel 24/7!\n\n"
-            b"Endpoint is cryptographically protected with Telegram Secret Token.\n"
+            b"OK - Anime Radar webhook endpoint is reachable.\n\n"
+            b"POST endpoint is protected with Telegram Secret Token.\n"
         )
         await send(
             {
@@ -194,10 +195,18 @@ async def app(scope, receive, send):
             return
 
         body_parts = []
+        body_size = 0
         more_body = True
         while more_body:
             message = await receive()
-            body_parts.append(message.get("body", b""))
+            chunk = message.get("body", b"")
+            body_size += len(chunk)
+            if body_size > MAX_WEBHOOK_BODY_SIZE:
+                await send_plain_response(
+                    send, 413, "Webhook request body is too large"
+                )
+                return
+            body_parts.append(chunk)
             more_body = message.get("more_body", False)
 
         full_body = b"".join(body_parts)
