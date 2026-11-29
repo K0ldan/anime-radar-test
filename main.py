@@ -109,16 +109,15 @@ async def main():
 
             # 4. Персональная рассылка подписчикам
             for sub_chat_id in subscribers:
-                masked_id = f"{str(sub_chat_id)[:4]}***"
                 try:
                     await send_telegram_card_to_chat(
                         sub_chat_id, caption, photo_url, reply_markup
                     )
-                    print(f"   ✉️ Уведомление доставлено пользователю [{masked_id}]")
+                    print("   ✉️ Уведомление доставлено подписчику")
                     new_notifications_count += 1
                     await asyncio.sleep(0.5)
                 except Exception as e:
-                    print(f"   ❌ Ошибка отправки пользователю [{masked_id}]: {e}")
+                    print(f"   ❌ Ошибка отправки подписчику: {e}")
 
             # 5. Фиксируем отправку серии в Neon (гарантия отсутствия дублей)
             await db.mark_episode_processed(anime_id, ep_num, schedule.airingAt)
@@ -135,7 +134,6 @@ async def main():
                 )
 
                 for user_id in live_users:
-                    masked_uid = f"{str(user_id)[:4]}***"
                     fav_genres = await db.get_user_favorite_genres(user_id)
                     user_subs = await db.get_user_subscriptions(user_id)
                     exclude_ids = {s["anime_id"] for s in user_subs}
@@ -220,12 +218,12 @@ async def main():
                         )
                         await db.mark_user_live_match_sent(user_id)
                         print(
-                            f"   📡 Карточка эфира доставлена пользователю [{masked_uid}]: {anime.display_title}"
+                            f"   📡 Карточка эфира доставлена подписчику: {anime.display_title}"
                         )
                         await asyncio.sleep(0.5)
                     except Exception as e:
                         print(
-                            f"   ❌ Ошибка отправки карточки эфира [{masked_uid}]: {e}"
+                            f"   ❌ Ошибка отправки карточки эфира подписчику: {e}"
                         )
         except Exception as e:
             print(f"⚠️ Ошибка в блоке 'Радара эфира': {e}")
