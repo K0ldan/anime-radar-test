@@ -15,6 +15,23 @@ class AnimeSearchService:
         if results or not re.search(r"[а-яё]", query, flags=re.IGNORECASE):
             return results[:limit]
 
+        normalized_query = " ".join(query.split())
+        candidates = [normalized_query.title()]
+        words = sorted(
+            (word for word in normalized_query.split() if len(word) >= 3),
+            key=len,
+            reverse=True,
+        )
+        candidates.extend(words[:3])
+        seen = {query.strip()}
+        for candidate in candidates:
+            if not candidate or candidate in seen:
+                continue
+            seen.add(candidate)
+            results = await self.anilist.search_anime(candidate, limit=limit)
+            if results:
+                return results[:limit]
+
         titles = await self.shikimori.search_titles(query, limit=limit)
         unique_results = []
         seen_ids = set()
