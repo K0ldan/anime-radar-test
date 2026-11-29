@@ -38,6 +38,7 @@ from aiogram.types import (
 
 from src.clients.anilist import AniListClient, AniListUnavailableError
 from src.clients.shikimori import ShikimoriClient, ShikimoriUnavailableError
+from src.clients.wikimedia import WikimediaClient
 from src.database import Database
 from src.formatters.telegram import (
     format_anime_catalog_card,
@@ -52,7 +53,8 @@ dp = Dispatcher()
 db = Database()
 anilist = AniListClient()
 shikimori = ShikimoriClient()
-search_service = AnimeSearchService(anilist, shikimori)
+wikimedia = WikimediaClient()
+search_service = AnimeSearchService(anilist, shikimori, wikimedia)
 
 # --- Безопасный Rate Limiter (защита от спама и DoS) ---
 _user_last_action: dict[int, float] = {}

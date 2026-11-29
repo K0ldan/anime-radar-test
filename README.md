@@ -50,7 +50,7 @@ flowchart TD
 4. **Data Retention Policy:** Автоматическая очистка записей серий старше 90 дней ограничивает рост журнала `processed_episodes`.
 5. **Интерактивный Telegram-бот (`aiogram`):**
    * Быстрый поиск аниме по тексту или команде `/track` на русском и английском языках.
-   * Для русских названий сначала используются варианты запроса в AniList, затем бесплатный fallback на Shikimori для поиска оригинального названия.
+   * Для русских названий сначала используются варианты полного запроса в AniList, затем бесплатные Wikimedia и Shikimori для поиска оригинального названия.
    * Персональный список подписок (`/list`) с inline-кнопками удаления и статусами (`Онгоинг` / `Завершено`).
    * Ручная проверка релизов прямо из меню бота.
 6. **Smart Retention & «Радар эфира» (Live Airing Match):**
@@ -67,7 +67,7 @@ flowchart TD
 
 * **Язык:** Python 3.12+ / 3.14
 * **Сетевой клиент:** `httpx` (async)
-* **Каталоги:** AniList GraphQL + Shikimori REST (русский поиск, без API-ключей)
+* **Каталоги:** AniList GraphQL + Wikimedia/Shikimori (русский поиск, без API-ключей)
 * **Telegram Framework:** `aiogram 3.x`
 * **Валидация:** `pydantic v2`
 * **База данных:** `asyncpg` + Neon PostgreSQL (Serverless Scale-to-Zero)
