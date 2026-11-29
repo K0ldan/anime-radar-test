@@ -37,6 +37,7 @@ from aiogram.types import (
 )
 
 from src.clients.anilist import AniListClient, AniListUnavailableError
+from src.clients.shikimori import ShikimoriClient, ShikimoriUnavailableError
 from src.database import Database
 from src.formatters.telegram import (
     format_anime_catalog_card,
@@ -44,11 +45,14 @@ from src.formatters.telegram import (
     format_weekly_schedule,
 )
 from src.observability import capture_error, init_sentry
+from src.search import AnimeSearchService
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 db = Database()
 anilist = AniListClient()
+shikimori = ShikimoriClient()
+search_service = AnimeSearchService(anilist, shikimori)
 
 # --- Безопасный Rate Limiter (защита от спама и DoS) ---
 _user_last_action: dict[int, float] = {}
@@ -639,12 +643,20 @@ async def perform_search(message: types.Message, query: str):
     )
 
     try:
-        results = await anilist.search_anime(query, limit=3)
+        results = await search_service.search(query, limit=3)
     except AniListUnavailableError:
         await wait_msg.edit_text(
             "⚠️ <b>Поиск временно недоступен</b>\n\n"
             "Сервера каталога AniList сейчас находятся на техническом обслуживании. "
             "Пожалуйста, попробуйте повторить поиск чуть позже.",
+            parse_mode="HTML",
+        )
+        return
+    except ShikimoriUnavailableError:
+        await wait_msg.edit_text(
+            "⚠️ <b>Русский поиск временно недоступен</b>\n\n"
+            "Не удалось получить русские названия из Shikimori. "
+            "Попробуйте повторить запрос позже или ввести английское название.",
             parse_mode="HTML",
         )
         return

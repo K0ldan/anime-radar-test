@@ -105,15 +105,22 @@ def init_sentry(service_name: str = "anime-radar"):
         print("⚠️ SENTRY_DSN не указан, Sentry мониторинг отключен.")
         return False
 
-    sentry_sdk.init(
-        dsn=dsn,
-        traces_sample_rate=1.0,
-        environment=os.getenv("ENVIRONMENT", "production"),
-        release="anime-radar@1.0.0",
-        send_default_pii=False,
-        before_send=sanitize_event,
-    )
-    sentry_sdk.set_tag("service", service_name)
+    try:
+        sentry_sdk.init(
+            dsn=dsn,
+            traces_sample_rate=1.0,
+            environment=os.getenv("ENVIRONMENT", "production"),
+            release="anime-radar@1.0.0",
+            send_default_pii=False,
+            before_send=sanitize_event,
+        )
+        sentry_sdk.set_tag("service", service_name)
+    except Exception as e:
+        print(
+            f"⚠️ Не удалось инициализировать Sentry: {scrub_text(str(e))}. Мониторинг отключен.",
+            file=sys.stderr,
+        )
+        return False
     print(
         f"🛡️ Sentry Observability успешно подключен для [{service_name}] (PII Protection Enabled)!"
     )
